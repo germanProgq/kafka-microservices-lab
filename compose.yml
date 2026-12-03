@@ -1,0 +1,117 @@
+x-kafka: &kafka
+  image: apache/kafka:4.4.0
+  restart: unless-stopped
+  healthcheck:
+    test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 > /dev/null 2>&1"]
+    interval: 5s
+    timeout: 10s
+    retries: 30
+    start_period: 10s
+
+x-kafka-env: &kafka-env
+  CLUSTER_ID: vI7Uu27GRMSsVoiwnQHloQ
+  KAFKA_PROCESS_ROLES: broker,controller
+  KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-1:9093,2@kafka-2:9093,3@kafka-3:9093
+  KAFKA_LISTENERS: PLAINTEXT://:19092,CONTROLLER://:9093,PLAINTEXT_HOST://:9092
+  KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+  KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 3
+  KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 2
+  KAFKA_DEFAULT_REPLICATION_FACTOR: 3
+  KAFKA_MIN_INSYNC_REPLICAS: 2
+  KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+  KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+  KAFKA_HEAP_OPTS: -Xmx512m -Xms512m
+
+x-app: &app
+  restart: unless-stopped
+  environment: &app-env
+    KAFKA_BROKERS: kafka-1:19092,kafka-2:19092,kafka-3:19092
+    PG_HOST: postgres
+    PG_PASSWORD: ${PG_PASSWORD:-postgres}
+  depends_on:
+    kafka-init:
+      condition: service_completed_successfully
+    postgres:
+      condition: service_healthy
+
+services:
+  kafka-1:
+    <<: *kafka
+    hostname: kafka-1
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 1
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-1:19092,PLAINTEXT_HOST://localhost:29092
+    volumes: [kafka-1:/var/lib/kafka/data]
+
+  kafka-2:
+    <<: *kafka
+    hostname: kafka-2
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 2
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-2:19092,PLAINTEXT_HOST://localhost:39092
+    volumes: [kafka-2:/var/lib/kafka/data]
+
+  kafka-3:
+    <<: *kafka
+    hostname: kafka-3
+    environment:
+      <<: *kafka-env
+      KAFKA_NODE_ID: 3
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-3:19092,PLAINTEXT_HOST://localhost:49092
+    volumes: [kafka-3:/var/lib/kafka/data]
+
+  kafka-init:
+    image: apache/kafka:4.4.0
+    entrypoint: ["/bin/bash", "/scripts/topics.sh"]
+    environment:
+      BOOTSTRAP: kafka-1:19092,kafka-2:19092,kafka-3:19092
+    volumes: [./scripts:/scripts:ro]
+    depends_on:
+      kafka-1: { condition: service_healthy }
+      kafka-2: { condition: service_healthy }
+      kafka-3: { condition: service_healthy }
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-postgres}
+    volumes:
+      - pg:/var/lib/postgresql/data
+      - ./infra/pg-init.sql:/docker-entrypoint-initdb.d/pg-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  person:
+    <<: *app
+    build: { context: ., args: { APP: person } }
+    environment: { <<: *app-env, PORT: 3000 }
+
+  job:
+    <<: *app
+    build: { context: ., args: { APP: job } }
+    environment: *app-env
+
+  cards:
+    <<: *app
+    build: { context: ., args: { APP: cards } }
+    environment: *app-env
+
+  manage:
+    <<: *app
+    build: { context: ., args: { APP: manage } }
+    environment: { <<: *app-env, PORT: 3001, DEBUG: "${DEBUG:-0}" }
+
+volumes:
+  kafka-1:
+  kafka-2:
+  kafka-3:
+  pg:

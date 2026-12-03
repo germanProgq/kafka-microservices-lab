@@ -1,0 +1,11 @@
+services:
+  kafka-1: { ports: ["29092:9092"] }
+  kafka-2: { ports: ["39092:9092"] }
+  kafka-3: { ports: ["49092:9092"] }
+  postgres: { ports: ["5432:5432"] }
+  person:
+    ports: ["3000:3000"]
+    environment: { MANAGE_URL: "http://localhost:3001/manage" }
+  manage:
+    ports: ["3001:3001"]
+    environment: { PERSON_URL: "http://localhost:3000/" }
