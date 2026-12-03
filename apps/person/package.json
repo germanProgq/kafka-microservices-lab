@@ -1,0 +1,17 @@
+{
+  "name": "@mts/person",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "db:generate": "drizzle-kit generate"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "@mts/kit": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.23",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
+  }
+}
