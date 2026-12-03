@@ -1,0 +1,90 @@
+
+== Останавливаем Manage
+$ docker compose stop manage
+ Container mts-manage-1 Stopping 
+ Container mts-manage-1 Stopped 
+
+== Создаём 8 пользователей, пока Manage остановлен
+01a23ba4-03af-753e-a317-12e3fd701c3e
+01a23ba4-03b9-75e4-8599-048acb6b073f
+01a23ba4-03c3-766f-9808-2f0075ee7954
+01a23ba4-03cd-77a5-a33a-391f3d885c2a
+01a23ba4-03d7-73e0-ac69-ea323ca8e5e8
+01a23ba4-03e1-7227-ae59-f11c624630dc
+01a23ba4-03f1-7609-843e-d358529467c8
+01a23ba4-03fc-75f9-b98f-47d9c5793399
+
+== События лежат в Kafka (конечные offsets person.events)
+$ kafka-get-offsets.sh --topic person.events
+person.events:0:22
+person.events:1:33
+person.events:2:21
+
+== LAG группы manage-group, пока Manage остановлен
+$ kafka-consumer-groups.sh --describe --group manage-group
+
+Consumer group 'manage-group' has no active members.
+
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID     HOST            CLIENT-ID
+manage-group    card.events     0          18              22              4               -               -               -
+manage-group    card.events     1          26              28              2               -               -               -
+manage-group    card.events     2          19              21              2               -               -               -
+manage-group    job.events      0          11              15              4               -               -               -
+manage-group    job.events      1          23              25              2               -               -               -
+manage-group    job.events      2          15              16              1               -               -               -
+manage-group    person.events   0          18              22              4               -               -               -
+manage-group    person.events   1          31              33              2               -               -               -
+manage-group    person.events   2          19              21              2               -               -               -
+суммарный LAG: 23
+
+== Запускаем Manage и смотрим, как LAG уменьшается
+$ docker compose start manage
+ Container mts-kafka-1-1 Waiting 
+ Container mts-postgres-1 Waiting 
+ Container mts-kafka-3-1 Waiting 
+ Container mts-kafka-2-1 Waiting 
+ Container mts-kafka-3-1 Healthy 
+ Container mts-postgres-1 Healthy 
+ Container mts-kafka-2-1 Healthy 
+ Container mts-kafka-1-1 Healthy 
+ Container mts-kafka-init-1 Starting 
+ Container mts-kafka-init-1 Started 
+ Container mts-kafka-init-1 Waiting 
+ Container mts-kafka-init-1 Exited 
+ Container mts-manage-1 Starting 
+ Container mts-manage-1 Started 
+14:22:27 LAG=0
+$ kafka-consumer-groups.sh --describe --group manage-group
+
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                 HOST            CLIENT-ID
+manage-group    card.events     0          22              22              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    card.events     1          28              28              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    card.events     2          21              21              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    job.events      0          15              15              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    job.events      1          25              25              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    job.events      2          16              16              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    person.events   0          22              22              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    person.events   1          33              33              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+manage-group    person.events   2          21              21              0               manage-74753df3-5607-45c7-8c2b-048d1eba5c26 /172.18.0.8     manage
+Manage после старта обработал накопленных событий: 23
+
+== Профили, собранные после перезапуска
+$ psql manage: select person_id, full_name, position, salary, card_number from profiles where person_id in ('01a23ba4-03af-753e-a317-12e3fd701c3e','01a23ba4-03b9-75e4-8599-048acb6b073f','01a23ba4-03c3-766f-9808-2f0075ee7954','01a23ba4-03cd-77a5-a33a-391f3d885c2a','01a23ba4-03d7-73e0-ac69-ea323ca8e5e8','01a23ba4-03e1-7227-ae59-f11c624630dc','01a23ba4-03f1-7609-843e-d358529467c8','01a23ba4-03fc-75f9-b98f-47d9c5793399') order by full_name
+              person_id               |    full_name    |  position   | salary | card_number 
+--------------------------------------+-----------------+-------------+--------+-------------
+ 01a23ba4-03e1-7227-ae59-f11c624630dc | Кузнецова Ирина | Тестировщик | 125000 | 32288822
+ 01a23ba4-03fc-75f9-b98f-47d9c5793399 | Кузнецова Ольга | Инженер     | 176000 | 44155228
+ 01a23ba4-03c3-766f-9808-2f0075ee7954 | Лебедева Ирина  | Дизайнер    | 112000 | 17508127
+ 01a23ba4-03af-753e-a317-12e3fd701c3e | Морозова Ольга  | Бухгалтер   |  56000 | 17562388
+ 01a23ba4-03d7-73e0-ac69-ea323ca8e5e8 | Новикова Ольга  | Дизайнер    | 227000 | 54110152
+ 01a23ba4-03b9-75e4-8599-048acb6b073f | Новиков Иван    |             |        | 36493567
+ 01a23ba4-03f1-7609-843e-d358529467c8 | Соколова Ольга  | Инженер     | 210000 | 87661560
+ 01a23ba4-03cd-77a5-a33a-391f3d885c2a | Соколов Сергей  | Аналитик    |  80000 | 22103039
+(8 rows)
+
+$ psql manage: select count(*) as profiles, count(card_number) as with_card from profiles where person_id in ('01a23ba4-03af-753e-a317-12e3fd701c3e','01a23ba4-03b9-75e4-8599-048acb6b073f','01a23ba4-03c3-766f-9808-2f0075ee7954','01a23ba4-03cd-77a5-a33a-391f3d885c2a','01a23ba4-03d7-73e0-ac69-ea323ca8e5e8','01a23ba4-03e1-7227-ae59-f11c624630dc','01a23ba4-03f1-7609-843e-d358529467c8','01a23ba4-03fc-75f9-b98f-47d9c5793399')
+ profiles | with_card 
+----------+-----------
+        8 |         8
+(1 row)
+

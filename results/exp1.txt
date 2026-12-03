@@ -1,0 +1,89 @@
+
+== Возвращаем лидерство preferred-репликам (первым в списке Replicas), если его сдвинул прошлый эксперимент
+$ kafka-leader-election.sh --election-type preferred --all-topic-partitions
+
+== Топики: партиции, лидеры, реплики, ISR
+$ kafka-topics.sh --describe --exclude-internal
+Topic: person.events	TopicId: 38x2DaEaThKhE1ZJoO8cGg	PartitionCount: 3	ReplicationFactor: 3	Configs: min.insync.replicas=2,retention.ms=604800000
+	Topic: person.events	Partition: 0	Leader: 1	Replicas: 1,2,3	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: person.events	Partition: 1	Leader: 2	Replicas: 2,3,1	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: person.events	Partition: 2	Leader: 3	Replicas: 3,1,2	Isr: 1,2,3	Elr: 	LastKnownElr: 
+Topic: card.requests	TopicId: vZwVn0XNQTOAYL89jH5r_g	PartitionCount: 3	ReplicationFactor: 3	Configs: min.insync.replicas=2,retention.ms=604800000
+	Topic: card.requests	Partition: 0	Leader: 1	Replicas: 1,2,3	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: card.requests	Partition: 1	Leader: 2	Replicas: 2,3,1	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: card.requests	Partition: 2	Leader: 3	Replicas: 3,1,2	Isr: 1,2,3	Elr: 	LastKnownElr: 
+Topic: job.events	TopicId: FR3lqv7yRjyepLpMJ40jkw	PartitionCount: 3	ReplicationFactor: 3	Configs: min.insync.replicas=2,retention.ms=604800000
+	Topic: job.events	Partition: 0	Leader: 1	Replicas: 1,2,3	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: job.events	Partition: 1	Leader: 2	Replicas: 2,3,1	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: job.events	Partition: 2	Leader: 3	Replicas: 3,1,2	Isr: 1,2,3	Elr: 	LastKnownElr: 
+Topic: card.events	TopicId: e4GxpW7WQ2yy4OyOopeaKA	PartitionCount: 3	ReplicationFactor: 3	Configs: min.insync.replicas=2,retention.ms=604800000
+	Topic: card.events	Partition: 0	Leader: 1	Replicas: 1,2,3	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: card.events	Partition: 1	Leader: 2	Replicas: 2,3,1	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: card.events	Partition: 2	Leader: 3	Replicas: 3,1,2	Isr: 1,2,3	Elr: 	LastKnownElr: 
+Topic: job.requests	TopicId: DXAln9zmRiKkvLG_YgTdIQ	PartitionCount: 3	ReplicationFactor: 3	Configs: min.insync.replicas=2,retention.ms=604800000
+	Topic: job.requests	Partition: 0	Leader: 2	Replicas: 2,3,1	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: job.requests	Partition: 1	Leader: 3	Replicas: 3,1,2	Isr: 1,2,3	Elr: 	LastKnownElr: 
+	Topic: job.requests	Partition: 2	Leader: 1	Replicas: 1,2,3	Isr: 1,2,3	Elr: 	LastKnownElr: 
+
+== Создаём 10 пользователей через тот же endpoint, что и веб-форма
+01a23bd3-f317-7020-9553-8c4c960de46f
+01a23bd3-f325-744e-b42f-e68d98514006
+01a23bd3-f332-77b9-98de-ce1be1f92d0b
+01a23bd3-f33e-73fc-bfde-c01f96992fd2
+01a23bd3-f34a-7238-8b14-a9a63a2237f6
+01a23bd3-f355-72dc-8fc7-dd37e033ded0
+01a23bd3-f360-751c-964a-6c649e84e9c0
+01a23bd3-f36b-7051-8f33-f2204c4ac3b9
+01a23bd3-f375-70a6-ae1b-0b9bf4821206
+01a23bd3-f380-708c-98bd-942d1cd2d110
+
+== Отправляем 5 сообщений с одинаковым ключом 01a23bd3-f380-708c-98bd-942d1cd2d110 в person.events (console producer, acks=all)
+$ kafka-console-producer.sh --topic person.events --command-property acks=all --reader-property parse.key=true --reader-property key.separator=|
+
+== Читаем person.events с начала: партиция, offset, ключ (только ключ 01a23bd3-f380-708c-98bd-942d1cd2d110)
+$ kafka-console-consumer.sh --topic person.events --from-beginning --timeout-ms 8000 --formatter-property print.partition=true --formatter-property print.offset=true --formatter-property print.key=true --formatter-property key.separator= | 
+The consumer rebalance protocol (KIP-848) is production-ready! Set group.protocol=consumer to try it out. See https://kafka.apache.org/documentation/#consumer_rebalance_protocol
+[2026-12-03 12:14:47,852] ERROR Error processing message, terminating consumer process:  (org.apache.kafka.tools.consumer.ConsoleConsumer)
+org.apache.kafka.common.errors.TimeoutException
+Processed a total of 150 messages
+Partition:0 | Offset:54 | 01a23bd3-f380-708c-98bd-942d1cd2d110 | {"at":"2026-12-03T12:14:35.904Z","data":{"age":53,"gender":"female","hasJob":true,"fullName":"Петрова Анна"},"eventId":"01a23bd3-f380-708c-98bd-982e8e6c4c0e","personId":"01a23bd3-f380-708c-98bd-942d1cd2d110","eventType":"PersonCreated"}
+Partition:0 | Offset:55 | 01a23bd3-f380-708c-98bd-942d1cd2d110 | {"test":"same key #1"}
+Partition:0 | Offset:56 | 01a23bd3-f380-708c-98bd-942d1cd2d110 | {"test":"same key #2"}
+Partition:0 | Offset:57 | 01a23bd3-f380-708c-98bd-942d1cd2d110 | {"test":"same key #3"}
+Partition:0 | Offset:58 | 01a23bd3-f380-708c-98bd-942d1cd2d110 | {"test":"same key #4"}
+Partition:0 | Offset:59 | 01a23bd3-f380-708c-98bd-942d1cd2d110 | {"test":"same key #5"}
+
+== Распределение всех событий person.events по партициям
+$ kafka-console-consumer.sh --topic person.events --from-beginning --timeout-ms 8000 --formatter-property print.partition=true --formatter-property print.value=false
+The consumer rebalance protocol (KIP-848) is production-ready! Set group.protocol=consumer to try it out. See https://kafka.apache.org/documentation/#consumer_rebalance_protocol
+[2026-12-03 12:14:57,138] ERROR Error processing message, terminating consumer process:  (org.apache.kafka.tools.consumer.ConsoleConsumer)
+org.apache.kafka.common.errors.TimeoutException
+Processed a total of 150 messages
+  60 Partition:0
+  53 Partition:1
+  37 Partition:2
+
+== Manage пропустил тестовые сообщения как невалидные (poison pill) и закоммитил offset
+{"level":40,"time":1796300078753,"pid":1,"hostname":"f87bf9b7e72e","name":"manage","topic":"person.events","partition":0,"offset":"55","key":"01a23bd3-f380-708c-98bd-942d1cd2d110","reason":"✖ Invalid discriminator value. Expected 'PersonCreated' | 'JobAssignme
+{"level":40,"time":1796300078753,"pid":1,"hostname":"f87bf9b7e72e","name":"manage","topic":"person.events","partition":0,"offset":"56","key":"01a23bd3-f380-708c-98bd-942d1cd2d110","reason":"✖ Invalid discriminator value. Expected 'PersonCreated' | 'JobAssignme
+{"level":40,"time":1796300078754,"pid":1,"hostname":"f87bf9b7e72e","name":"manage","topic":"person.events","partition":0,"offset":"57","key":"01a23bd3-f380-708c-98bd-942d1cd2d110","reason":"✖ Invalid discriminator value. Expected 'PersonCreated' | 'JobAssignme
+{"level":40,"time":1796300078754,"pid":1,"hostname":"f87bf9b7e72e","name":"manage","topic":"person.events","partition":0,"offset":"58","key":"01a23bd3-f380-708c-98bd-942d1cd2d110","reason":"✖ Invalid discriminator value. Expected 'PersonCreated' | 'JobAssignme
+{"level":40,"time":1796300078754,"pid":1,"hostname":"f87bf9b7e72e","name":"manage","topic":"person.events","partition":0,"offset":"59","key":"01a23bd3-f380-708c-98bd-942d1cd2d110","reason":"✖ Invalid discriminator value. Expected 'PersonCreated' | 'JobAssignme
+
+== Конечные offsets по партициям всех топиков
+$ kafka-get-offsets.sh --topic (person|job|card)\..*
+card.events:0:48
+card.events:1:48
+card.events:2:37
+card.requests:0:48
+card.requests:1:48
+card.requests:2:37
+job.events:0:35
+job.events:1:36
+job.events:2:24
+job.requests:0:35
+job.requests:1:36
+job.requests:2:24
+person.events:0:60
+person.events:1:53
+person.events:2:37

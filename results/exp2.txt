@@ -1,0 +1,96 @@
+
+== Ждём, пока в test-consumers не останется участников прошлых запусков
+группа test-consumers: Empty 0
+
+== Два consumer-а в группе test-consumers
+запущен tc-1 (группа test-consumers)
+запущен tc-2 (группа test-consumers)
+группа test-consumers: Stable 2
+$ kafka-consumer-groups.sh --describe --group test-consumers --members --verbose
+
+GROUP           CONSUMER-ID                                           HOST            CLIENT-ID        #PARTITIONS     CURRENT-EPOCH   CURRENT-ASSIGNMENT   TARGET-EPOCH    TARGET-ASSIGNMENT   
+test-consumers  console-consumer-4816747f-cade-41d4-af6d-aa59aec72efb /172.18.0.10    console-consumer 2               -               person.events:0,1    -               -                   
+test-consumers  console-consumer-7144ed80-2187-4f66-97ce-ec912a9409c9 /172.18.0.11    console-consumer 1               -               person.events:2      -               -                   
+
+== Отправляем 9 новых пользователей
+-- tc-1 получил:
+   5    Partition:0
+   2    Partition:1
+-- tc-2 получил:
+   2    Partition:2
+
+== Добавляем ещё 4 consumer-а (всего 6)
+запущен tc-3 (группа test-consumers)
+запущен tc-4 (группа test-consumers)
+запущен tc-5 (группа test-consumers)
+запущен tc-6 (группа test-consumers)
+группа test-consumers: Stable 6
+$ kafka-consumer-groups.sh --describe --group test-consumers --members --verbose
+
+GROUP           CONSUMER-ID                                           HOST            CLIENT-ID        #PARTITIONS     CURRENT-EPOCH   CURRENT-ASSIGNMENT   TARGET-EPOCH    TARGET-ASSIGNMENT   
+test-consumers  console-consumer-6aabfefb-90f9-4911-99cb-a7e681dcaffc /172.18.0.12    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-d1d24c84-8e72-43da-83bf-6d41071f9a51 /172.18.0.13    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-0b7bc4b4-686a-495a-be56-d0208e41c2bf /172.18.0.15    console-consumer 1               -               person.events:0      -               -                   
+test-consumers  console-consumer-4816747f-cade-41d4-af6d-aa59aec72efb /172.18.0.10    console-consumer 1               -               person.events:1      -               -                   
+test-consumers  console-consumer-7144ed80-2187-4f66-97ce-ec912a9409c9 /172.18.0.11    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-547d0e5d-b079-4993-898c-b48e4615ad19 /172.18.0.14    console-consumer 1               -               person.events:2      -               -                   
+
+== Consumer в другой группе other-group
+запущен other-1 (группа other-group)
+группа other-group: Stable 1
+-- tc-1 получил:
+   5    Partition:0
+   2    Partition:1
+-- tc-2 получил:
+   2    Partition:2
+-- tc-3 получил:
+-- tc-4 получил:
+-- tc-5 получил:
+   1    Partition:2
+-- tc-6 получил:
+   5    Partition:0
+-- other-1 получил:
+  10    Partition:0
+   2    Partition:1
+   3    Partition:2
+
+== Останавливаем один consumer, у которого есть партиции
+$ kafka-consumer-groups.sh --describe --group test-consumers --members --verbose
+
+GROUP           CONSUMER-ID                                           HOST            CLIENT-ID        #PARTITIONS     CURRENT-EPOCH   CURRENT-ASSIGNMENT   TARGET-EPOCH    TARGET-ASSIGNMENT   
+test-consumers  console-consumer-6aabfefb-90f9-4911-99cb-a7e681dcaffc /172.18.0.12    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-d1d24c84-8e72-43da-83bf-6d41071f9a51 /172.18.0.13    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-0b7bc4b4-686a-495a-be56-d0208e41c2bf /172.18.0.15    console-consumer 1               -               person.events:0      -               -                   
+test-consumers  console-consumer-4816747f-cade-41d4-af6d-aa59aec72efb /172.18.0.10    console-consumer 1               -               person.events:1      -               -                   
+test-consumers  console-consumer-7144ed80-2187-4f66-97ce-ec912a9409c9 /172.18.0.11    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-547d0e5d-b079-4993-898c-b48e4615ad19 /172.18.0.14    console-consumer 1               -               person.events:2      -               -                   
+останавливаем tc-6 (/172.18.0.15)
+$ docker stop tc-6
+группа test-consumers: Stable 5
+$ kafka-consumer-groups.sh --describe --group test-consumers --members --verbose
+
+GROUP           CONSUMER-ID                                           HOST            CLIENT-ID        #PARTITIONS     CURRENT-EPOCH   CURRENT-ASSIGNMENT   TARGET-EPOCH    TARGET-ASSIGNMENT   
+test-consumers  console-consumer-6aabfefb-90f9-4911-99cb-a7e681dcaffc /172.18.0.12    console-consumer 1               -               person.events:2      -               -                   
+test-consumers  console-consumer-d1d24c84-8e72-43da-83bf-6d41071f9a51 /172.18.0.13    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-4816747f-cade-41d4-af6d-aa59aec72efb /172.18.0.10    console-consumer 1               -               person.events:0      -               -                   
+test-consumers  console-consumer-7144ed80-2187-4f66-97ce-ec912a9409c9 /172.18.0.11    console-consumer 0               -               -                    -               -                   
+test-consumers  console-consumer-547d0e5d-b079-4993-898c-b48e4615ad19 /172.18.0.14    console-consumer 1               -               person.events:1      -               -                   
+
+== Сводка по группам
+$ kafka-consumer-groups.sh --list
+console-consumer-27635
+test-consumers
+console-consumer-11644
+console-consumer-73693
+console-consumer-9432
+manage-group
+other-group
+job-group
+cards-group
+console-consumer-6965
+$ kafka-consumer-groups.sh --describe --group other-group
+
+GROUP           TOPIC           PARTITION  CURRENT-OFFSET  LOG-END-OFFSET  LAG             CONSUMER-ID                                           HOST            CLIENT-ID
+other-group     person.events   0          51              51              0               console-consumer-07b19f7e-dbf9-4044-b564-f942aa428266 /172.18.0.16    console-consumer
+other-group     person.events   1          50              50              0               console-consumer-07b19f7e-dbf9-4044-b564-f942aa428266 /172.18.0.16    console-consumer
+other-group     person.events   2          32              32              0               console-consumer-07b19f7e-dbf9-4044-b564-f942aa428266 /172.18.0.16    console-consumer

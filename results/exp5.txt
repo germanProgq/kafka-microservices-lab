@@ -1,0 +1,62 @@
+
+== Перезапускаем Manage с DEBUG=1 (включает /manage/debug/crash-next)
+ Container mts-postgres-1 Running 
+ Container mts-kafka-1-1 Running 
+ Container mts-kafka-3-1 Running 
+ Container mts-kafka-2-1 Running 
+ Container mts-manage-1 Recreate 
+ Container mts-manage-1 Recreated 
+ Container mts-kafka-1-1 Waiting 
+ Container mts-kafka-2-1 Waiting 
+ Container mts-kafka-3-1 Waiting 
+ Container mts-postgres-1 Waiting 
+ Container mts-postgres-1 Healthy 
+ Container mts-kafka-2-1 Healthy 
+ Container mts-kafka-1-1 Healthy 
+ Container mts-kafka-3-1 Healthy 
+ Container mts-kafka-init-1 Starting 
+ Container mts-kafka-init-1 Started 
+ Container mts-kafka-init-1 Waiting 
+ Container mts-kafka-init-1 Exited 
+ Container mts-manage-1 Starting 
+ Container mts-manage-1 Started 
+
+== Взводим аварию: Manage упадёт после commit транзакции в БД, но до commitOffsets
+$ curl -s -X POST -H content-type: application/json http://localhost:3001/manage/debug/crash-next
+{"armed":true}
+
+== Создаём пользователя
+personId: 01a23bd8-5eb5-74d8-aaa6-b89fe5da43df
+
+== Ждём падения и автоматического перезапуска (restart: unless-stopped)
+RestartCount: 0 -> 1
+
+== Логи Manage: авария, повторное получение того же offset и пропуск дубликата
+{"level":30,"time":1796300365592,"pid":1,"hostname":"749b18c3802c","name":"manage","topic":"person.events","partition":1,"offset":"55","eventId":"01a23bd8-5eb6-7192-bd10-67eefe91ab5d","eventType":"PersonCreated","msg":"received"}
+{"level":30,"time":1796300365596,"pid":1,"hostname":"749b18c3802c","name":"manage","eventId":"01a23bd8-5eb6-7192-bd10-67eefe91ab5d","eventType":"PersonCreated","personId":"01a23bd8-5eb5-74d8-aaa6-b89fe5da43df","msg":"profile updated"}
+{"level":60,"time":1796300365596,"pid":1,"hostname":"749b18c3802c","name":"manage","topic":"person.events","partition":1,"offset":"55","eventId":"01a23bd8-5eb6-7192-bd10-67eefe91ab5d","msg":"crash-next: exiting after db commit, before offset commit"}
+{"level":30,"time":1796300374922,"pid":1,"hostname":"749b18c3802c","name":"manage","topic":"person.events","partition":1,"offset":"55","eventId":"01a23bd8-5eb6-7192-bd10-67eefe91ab5d","eventType":"PersonCreated","msg":"received"}
+{"level":40,"time":1796300374923,"pid":1,"hostname":"749b18c3802c","name":"manage","eventId":"01a23bd8-5eb6-7192-bd10-67eefe91ab5d","eventType":"PersonCreated","personId":"01a23bd8-5eb5-74d8-aaa6-b89fe5da43df","msg":"dup eventId, skipped"}
+
+== В БД событие учтено один раз, профиль один
+$ psql manage: select event_id, event_type, at from inbox where event_id = '01a23bd8-5eb6-7192-bd10-67eefe91ab5d'
+               event_id               |  event_type   |              at               
+--------------------------------------+---------------+-------------------------------
+ 01a23bd8-5eb6-7192-bd10-67eefe91ab5d | PersonCreated | 2026-12-03 12:19:25.593081+00
+(1 row)
+
+$ psql manage: select person_id, full_name, position, card_number from profiles where person_id = '01a23bd8-5eb5-74d8-aaa6-b89fe5da43df'
+              person_id               |   full_name    | position | card_number 
+--------------------------------------+----------------+----------+-------------
+ 01a23bd8-5eb5-74d8-aaa6-b89fe5da43df | Петров Дмитрий |          | 95483419
+(1 row)
+
+$ psql manage: select (select count(*) from inbox where event_id = '01a23bd8-5eb6-7192-bd10-67eefe91ab5d') as inbox_rows, (select count(*) from profiles where person_id = '01a23bd8-5eb5-74d8-aaa6-b89fe5da43df') as profile_rows
+ inbox_rows | profile_rows 
+------------+--------------
+          1 |            1
+(1 row)
+
+
+== Возвращаем Manage без DEBUG
+ Container mts-manage-1 Started 
