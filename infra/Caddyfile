@@ -1,0 +1,11 @@
+:80 {
+	basic_auth {
+		{$BASIC_AUTH_USER} {$BASIC_AUTH_HASH}
+	}
+	handle /manage* {
+		reverse_proxy manage:3001
+	}
+	handle {
+		reverse_proxy person:3000
+	}
+}
